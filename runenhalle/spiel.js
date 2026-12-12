@@ -49,6 +49,7 @@ renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 // Ohne das wird jedes Licht einfach nur weiß und flach.
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 0.98;
+renderer.xr.enabled = true;   // VR: WebXR für die Quest – am Bildschirm ändert das nichts
 
 const szene = new THREE.Scene();
 szene.background = new THREE.Color(0x0a0d14);
@@ -777,22 +778,24 @@ function spielerBewegen(dt) {
   if (tasten['KeyD'] || tasten['ArrowRight']) seit += 1;
   if (tasten['KeyA'] || tasten['ArrowLeft'])  seit -= 1;
 
+  if (VR.aktiv) { vor += VR.stick.vor; seit += VR.stick.seit; }   // VR: linker Stick, stufenlos
   const laenge = Math.hypot(vor, seit);
-  if (laenge > 0) { vor /= laenge; seit /= laenge; }   // schräg laufen ist sonst schneller
+  if (laenge > 1) { vor /= laenge; seit /= laenge; }   // schräg laufen ist sonst schneller
 
-  const hockt = tasten['ControlLeft'] || tasten['ControlRight'] || tasten['KeyC'];
+  const hockt = !VR.aktiv && (tasten['ControlLeft'] || tasten['ControlRight'] || tasten['KeyC']);   // VR: man duckt sich echt
   const sprintet = (tasten['ShiftLeft'] || tasten['ShiftRight']) && !hockt && !zielt && vor > 0;
   let tempo = sprintet ? STELL.sprintTempo : STELL.laufTempo;
   if (hockt) tempo *= 0.45;
   if (zielt) tempo *= 0.55;
 
   // Die Laufrichtung hängt davon ab, wohin du schaust
-  const sin = Math.sin(gier), cos = Math.cos(gier);
+  const laufGier = VR.aktiv ? VR.blickGier() : gier;   // VR: man läuft dorthin, wohin der Kopf schaut
+  const sin = Math.sin(laufGier), cos = Math.cos(laufGier);
   const dx = (seit * cos - vor * sin) * tempo;
   const dz = (seit * sin + vor * cos) * -1 * tempo;
 
-  const neuX = spieler.pos.x + dx * dt;
-  const neuZ = spieler.pos.z + dz * dt;
+  const neuX = spieler.pos.x + dx * dt + (VR.aktiv ? VR.koerperSchritt.x : 0);   // VR: echte Schritte im Zimmer
+  const neuZ = spieler.pos.z + dz * dt + (VR.aktiv ? VR.koerperSchritt.z : 0);
   spieler.tempo = Math.hypot(dx, dz);
 
   // Kollision: erst an den Wänden abschneiden, dann die Säulen prüfen
@@ -823,6 +826,11 @@ function spielerBewegen(dt) {
   if (spieler.pos.y <= boden) { spieler.pos.y = boden; spieler.yGeschw = 0; spieler.amBoden = true; }
 
   // Augenhöhe weich zwischen Stehen und Hocken bewegen
+  if (VR.aktiv) {
+    spieler.hoehe = VR.kopfHoehe();   // VR: die echte Kopfhöhe
+    VR.rigSetzen();
+    return;
+  }
   const ziel = hockt ? STELL.hockhoehe : STELL.augenhoehe;
   spieler.hoehe += (ziel - spieler.hoehe) * Math.min(1, dt * 12);
 
@@ -1070,6 +1078,7 @@ function schiessen() {
   stat.schuesse++;
   tatSchuss = true;
   klangSchuss();
+  VR.ruetteln('rechts', 0.35, 30);
 
   // Rückstoß nach Sprühmuster: Kamera nach oben und zur Seite, Waffe nach hinten
   const muster = SPRUEHMUSTER[Math.min(schussIndex, SPRUEHMUSTER.length - 1)];
@@ -1086,14 +1095,15 @@ function schiessen() {
   huelseAuswerfen();
 
   // --- Der eigentliche Schuss: ein Strahl geradeaus, mit Streuung ---
-  kamera.getWorldDirection(blickRichtung);
-  const s = aktuelleStreuung();
+  // VR: der Schuss kommt aus der rechten Hand, nicht aus dem Auge
+  if (VR.aktiv) VR.zielStrahl(schussStart, blickRichtung);
+  else { kamera.getWorldDirection(blickRichtung); kamera.getWorldPosition(schussStart); }
+  const s = aktuelleStreuung() * VR.streuung();
   blickRichtung.x += (Math.random() - 0.5) * s;
   blickRichtung.y += (Math.random() - 0.5) * s;
   blickRichtung.z += (Math.random() - 0.5) * s;
   blickRichtung.normalize();
 
-  kamera.getWorldPosition(schussStart);
   strahl.set(schussStart, blickRichtung);
 
   const kandidaten = zielFlaechen.concat(waechterFlaechen, weltTeile);
@@ -1280,12 +1290,14 @@ for (let i = 0; i < 24; i++) {
 let huelsenZeiger = 0;
 const hRechts = new THREE.Vector3();
 const hZurueck = new THREE.Vector3();
+const hQuat = new THREE.Quaternion();
 
 function huelseAuswerfen() {
   const h = huelsen[huelsenZeiger = (huelsenZeiger + 1) % huelsen.length];
   h.mesh.position.set(0.07, 0.05, -0.10).applyMatrix4(waffe.matrixWorld);
-  hRechts.set(1, 0, 0).applyQuaternion(kamera.quaternion);
-  hZurueck.set(0, 0, 1).applyQuaternion(kamera.quaternion);
+  const hDreh = VR.aktiv ? waffe.getWorldQuaternion(hQuat) : kamera.quaternion;   // VR: Richtung der Waffe
+  hRechts.set(1, 0, 0).applyQuaternion(hDreh);
+  hZurueck.set(0, 0, 1).applyQuaternion(hDreh);
   h.v.copy(hRechts).multiplyScalar(2.0 + Math.random() * 0.9);
   h.v.y += 1.7 + Math.random() * 0.6;
   h.v.addScaledVector(hZurueck, 0.5);
@@ -1355,7 +1367,7 @@ const wurfRichtung = new THREE.Vector3();
 const wurfStart = new THREE.Vector3();
 
 function messerWerfen(kam) {
-  kam = kam || kamera;
+  kam = kam || (VR.aktiv ? VR.linkeHand : kamera);   // VR: das Messer fliegt aus der linken Hand
   if (!laeuft || wurfPause > 0) return;
   wurfPause = STELL.messerPause;
   wurfSchwung = 1;
@@ -1386,7 +1398,7 @@ function rauchbombeNutzen() {
   if (!laeuft || rauchSperre > 0) return;
   rauchSperre = 0.8;
   tatRauch = true;
-  rauchbombeWerfen(kamera);
+  rauchbombeWerfen(VR.aktiv ? VR.linkeHand : kamera);   // VR: linke Hand
 }
 
 /* Unbegrenzt viele – aber nach jedem Abwurf muss der nächste Sprengkopf
@@ -1396,7 +1408,7 @@ function atomNutzen() {
   if (!laeuft || atomSperre > 0 || ATOM.aktiv) return;
   atomSperre = ATOM_SPERRE;
   tatAtom = true;
-  atomWerfen('spieler', kamera);
+  atomWerfen('spieler', VR.aktiv ? VR.rechteHand : kamera);   // VR: dorthin, wohin die Waffe zeigt
   hudAtom();
 }
 
@@ -1828,6 +1840,7 @@ function blitzAn() {
   b.classList.remove('an');
   void b.offsetWidth;
   b.classList.add('an');
+  VR.blitz();
 }
 
 /* ---------- 6. PUNKTE, HUD UND KLANG ------------------------------ */
@@ -2027,6 +2040,7 @@ function zielGetroffen(ziel, zone, punkt, quelle) {
   funken(punkt, new THREE.Vector3(0, 0.5, 1), istKern ? 0xf0a64b : 0x52d6c4);
   trefferMarke(istKern);
   flugzahl('+' + gewinn, istKern);
+  VR.treffer(punkt, '+' + gewinn, istKern);
   istKern ? klangKern() : klangTreffer();
 
   if (multi > 1) {
@@ -2057,6 +2071,7 @@ function waechterTreffer(w, zone, punkt, quelle) {
   letzterTreffer = weltZeit;
   funken(punkt, new THREE.Vector3(0, 0.5, 1), zone === 'kopf' ? 0xf0a64b : (zone === 'schild' ? 0xffe08a : 0xcfd6e6));
   trefferMarke(zone === 'kopf');
+  VR.treffer(punkt, null, zone === 'kopf');
   zone === 'kopf' ? klangKern() : klangTreffer();
   w.treffer(schaden, zone);
   hudStatistik();
@@ -2221,6 +2236,7 @@ function rundeBeenden() {
   laeuft = false;
   if (document.pointerLockElement) document.exitPointerLock();
   auswertungZeigen();
+  VR.rundeVorbei();
 }
 
 /* ---------- Bestwerte merken (im Browser gespeichert) ------------- */
@@ -2767,6 +2783,7 @@ function spielerSchaden(menge) {
   el.blende.style.opacity = Math.min(0.9, 0.35 + (100 - spieler.leben) / 160);
   setTimeout(() => { el.blende.style.opacity = 0; }, 120);
   klangGetroffen();
+  VR.schaden();
   hudLeben();
   if (spieler.leben <= 0) {
     spieler.leben = 0;
@@ -3414,14 +3431,15 @@ const uhr = new THREE.Clock();
 let weltZeit = 0;
 
 function schleife() {
-  requestAnimationFrame(schleife);
+  // VR: die Schleife startet jetzt renderer.setAnimationLoop – das läuft am Bildschirm und in der Brille
   const dt = Math.min(0.05, uhr.getDelta());
   weltZeit += dt;
+  VR.eingabe(dt);
 
   const imDuell = (modus === 'duell');
   if (laeuft && imDuell) duellAktualisieren(dt);
   else if (laeuft) spielerBewegen(dt);
-  else {
+  else if (!VR.aktiv) {
     // Im Menü schwebt die Kamera langsam durch die Halle
     kamera.position.set(Math.sin(weltZeit * 0.14) * 2.5, 2.1, 11);
     kamera.rotation.set(-0.06, Math.sin(weltZeit * 0.1) * 0.16, 0);
@@ -3449,6 +3467,7 @@ function schleife() {
 
   // Waffe: zielen, wackeln, zurückrucken
   waffenRuck += (0 - waffenRuck) * Math.min(1, dt * 11);
+  if (!VR.aktiv) {   // VR: die Waffe liegt in der Hand, siehe VR.waffeAnimieren
   const ziel = zielt ? WAFFE_ZIEL : WAFFE_HUEFTE;
   const zielX = zielt ? WAFFE_ZIEL.x : waffeSeitlich(kamera);
   const wackelX = Math.sin(laufZeit * 2.4) * 0.012 * Math.min(1, spieler.tempo / 5);
@@ -3457,6 +3476,7 @@ function schleife() {
   waffe.position.y += (ziel.y + wackelY - waffe.position.y) * Math.min(1, dt * 14);
   waffe.position.z += (ziel.z + waffenRuck * 0.14 - waffe.position.z) * Math.min(1, dt * 18);
   waffe.rotation.x = waffenRuck * 0.18;
+  }
   kern.material.color.setHex(nachladen > 0 ? 0x8d6fe0 : 0x52d6c4);
 
   // Nachladen
@@ -3473,8 +3493,11 @@ function schleife() {
   // Seite sieht. Beim Zielen dreht es sich gerade – dann liegen Kimme und
   // Korn genau auf der Bildmitte.
   zielGrad += ((zielt ? 1 : 0) - zielGrad) * Math.min(1, dt * 14);
-  waffe.rotation.y = -0.15 * (1 - zielGrad) - wurfSchwung * 0.5;
-  waffe.position.x += wurfSchwung * 0.05;
+  if (VR.aktiv) VR.waffeAnimieren(dt);
+  else {
+    waffe.rotation.y = -0.15 * (1 - zielGrad) - wurfSchwung * 0.5;
+    waffe.position.x += wurfSchwung * 0.05;
+  }
 
   }
   huelsenAktualisieren(dt);
@@ -3572,6 +3595,7 @@ function schleife() {
 
   if (imDuell && laeuft) { duellZeichnen(); return; }
   kreuzAktualisieren();
+  VR.vorDemZeichnen(dt);
   renderer.render(szene, kamera);
 }
 
@@ -3791,4 +3815,5 @@ untertitelSetzen();
 hudMunition();
 hudStatistik();
 hudRauch();
-schleife();
+VR.einrichten();
+renderer.setAnimationLoop(schleife);

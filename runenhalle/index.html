@@ -361,6 +361,8 @@
     transition: filter .15s;
   }
   .start:hover { filter: brightness(1.12); }
+  #vr-knopf { margin-top: 10px; background: var(--rune); }
+  #vr-hinweis:empty { display: none; }
   .start:focus-visible { outline: 2px solid var(--rune); outline-offset: 3px; }
 
   .tastenliste {
@@ -538,6 +540,8 @@
     <div class="modi" id="karten"></div>
 
     <button class="start" id="start-knopf">Halle betreten</button>
+    <button class="start" id="vr-knopf" hidden>In VR spielen (Meta Quest)</button>
+    <p class="hinweis-maus" id="vr-hinweis"></p>
     <p class="hinweis-maus" id="maus-hinweis">
       Beim Start greift das Spiel nach deiner Maus. Mit <kbd>Esc</kbd> bekommst du sie jederzeit zurück.
     </p>
@@ -621,6 +625,7 @@
 
 <script src="three.min.js"></script>
 <script src="bilder.js"></script>
+<script src="vr.js"></script>
 <script src="spiel.js"></script>
 </body>
 </html>
