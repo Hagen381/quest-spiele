@@ -1,0 +1,626 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Runenhalle</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;700&family=Barlow:wght@400;500;600&family=IBM+Plex+Mono:wght@400;600&display=swap">
+<style>
+  :root { color-scheme: dark; }
+  html, body { margin: 0; padding: 0; height: 100%; }
+  body { font: 14px/1.5 system-ui, sans-serif; overflow: hidden; }
+  img { max-width: 100%; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+
+
+<style>
+  /* ============================================================
+     FARBEN UND SCHRIFTEN
+     Das Spiel hat bewusst nur einen Look: dunkle Tempelhalle,
+     Fackellicht, Runenlicht. Darum kein Hell-Modus.
+     ============================================================ */
+  :root {
+    --tief:      #0a0d14;
+    --stein:     #171c28;
+    --stein-alt: #232a3a;
+    --kante:     #39415a;
+    --pergament: #ece2cf;
+    --gedaempft: #9aa0b4;
+    --fackel:    #f0a64b;
+    --arkan:     #8d6fe0;
+    --rune:      #52d6c4;
+    --blut:      #d9544e;
+
+    --display: "Cinzel", Georgia, serif;
+    --body:    "Barlow", system-ui, sans-serif;
+    --mono:    "IBM Plex Mono", ui-monospace, monospace;
+  }
+
+  body {
+    background: var(--tief);
+    color: var(--pergament);
+    font-family: var(--body);
+    overflow: hidden;
+  }
+
+  #scene { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+
+  /* Vignette: dunkelt die Ränder ab und zieht den Blick in die Mitte */
+  #tiefe {
+    position: fixed; inset: 0; pointer-events: none;
+    background: radial-gradient(ellipse 78% 68% at 50% 52%, transparent 38%, rgba(4,6,11,.62) 100%);
+  }
+
+  /* ---------- HUD: alles, was im Spiel eingeblendet wird ---------- */
+  #hud { position: fixed; inset: 0; pointer-events: none; user-select: none; transition: opacity .2s; }
+  body.menue #hud, body.duell #hud, body.menue #duell-hud { opacity: 0; }
+
+  .hud-ecke {
+    position: absolute;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    text-shadow: 0 2px 10px rgba(0,0,0,.9);
+  }
+  #hud-oben-links  { top: 20px; left: 22px; }
+  #hud-oben-mitte  { top: 18px; left: 50%; transform: translateX(-50%); align-items: center; }
+  #hud-unten-links { bottom: 20px; left: 22px; }
+  #hud-unten-rechts{ bottom: 20px; right: 24px; align-items: flex-end; }
+
+  .etikett {
+    font-family: var(--body);
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: .18em;
+    text-transform: uppercase;
+    color: var(--gedaempft);
+  }
+  .wert {
+    font-family: var(--mono);
+    font-variant-numeric: tabular-nums;
+    font-size: 30px;
+    font-weight: 600;
+    line-height: 1;
+    color: var(--pergament);
+  }
+  .wert.klein { font-size: 17px; }
+  #punkte { color: var(--fackel); }
+  #uhr    { font-size: 34px; color: var(--rune); }
+  #modus-name {
+    font-family: var(--display);
+    font-size: 13px;
+    letter-spacing: .22em;
+    text-transform: uppercase;
+    color: var(--gedaempft);
+  }
+
+  .hudzeile { display: flex; align-items: center; gap: 8px; margin-bottom: 2px; }
+  #atom-zahl {
+    font-family: var(--mono); font-size: 17px; font-weight: 600; color: var(--blut);
+    font-variant-numeric: tabular-nums;
+  }
+  #atom-zahl.leer { color: var(--gedaempft); }
+  #rauch-zahl {
+    font-family: var(--mono); font-size: 17px; font-weight: 600; color: var(--rune);
+    font-variant-numeric: tabular-nums;
+  }
+  #rauch-zahl.leer { color: var(--gedaempft); }
+
+  #munition { display: flex; align-items: baseline; gap: 6px; }
+  #mag { font-family: var(--mono); font-size: 40px; font-weight: 600; line-height: 1; }
+  #mag.leer { color: var(--blut); }
+  #vorrat { font-family: var(--mono); font-size: 17px; color: var(--gedaempft); }
+  #nachlade-hinweis {
+    font-family: var(--body); font-size: 12px; font-weight: 600;
+    letter-spacing: .14em; text-transform: uppercase; color: var(--fackel);
+    opacity: 0; transition: opacity .15s;
+  }
+  #nachlade-hinweis.an { opacity: 1; }
+
+  #leben { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+  .leben-leiste { width: 168px; height: 8px; background: rgba(255,255,255,.12); border-radius: 1px; overflow: hidden; }
+  .leben-leiste i {
+    display: block; width: 100%; height: 100%; background: var(--rune);
+    transform-origin: left center; transition: transform .18s ease-out, background .3s;
+  }
+  #leben-zahl {
+    font-family: var(--mono); font-variant-numeric: tabular-nums;
+    font-size: 19px; font-weight: 600; color: var(--pergament); min-width: 30px;
+  }
+
+  .statzeile { display: flex; gap: 8px; align-items: baseline; font-size: 13px; color: var(--gedaempft); }
+  .statzeile b { font-family: var(--mono); font-variant-numeric: tabular-nums; color: var(--pergament); font-weight: 600; }
+
+  /* ---------- Fadenkreuz ---------- */
+  #kreuz { position: absolute; left: 50%; top: 50%; width: 0; height: 0; }
+  #kreuz i {
+    position: absolute; background: #fff; display: block;
+    box-shadow: 0 0 4px rgba(0,0,0,.9);
+  }
+  #kreuz .punkt { width: 2px; height: 2px; left: -1px; top: -1px; border-radius: 50%; opacity: .8; }
+  #kreuz .oben, #kreuz .unten  { width: 2px; height: 8px; left: -1px; }
+  #kreuz .links, #kreuz .rechts{ width: 8px; height: 2px; top: -1px; }
+
+  #treffermarke {
+    position: absolute; left: 50%; top: 50%;
+    width: 26px; height: 26px; margin: -13px 0 0 -13px;
+    opacity: 0;
+  }
+  #treffermarke span {
+    position: absolute; left: 11px; top: 3px; width: 3px; height: 8px;
+    background: var(--pergament); border-radius: 1px;
+  }
+  #treffermarke span:nth-child(1) { transform: rotate(45deg)  translate(-7px, 0); }
+  #treffermarke span:nth-child(2) { transform: rotate(-45deg) translate(7px, 0); }
+  #treffermarke span:nth-child(3) { transform: rotate(45deg)  translate(7px, 0); top: 15px; }
+  #treffermarke span:nth-child(4) { transform: rotate(-45deg) translate(-7px, 0); top: 15px; }
+  #treffermarke.kopf span { background: var(--fackel); }
+
+  .flugzahl {
+    position: absolute; left: 50%; top: 50%;
+    font-family: var(--mono); font-weight: 600; font-size: 19px;
+    color: var(--pergament); text-shadow: 0 2px 8px #000;
+    pointer-events: none;
+  }
+  .flugzahl.kopf { color: var(--fackel); font-size: 23px; }
+
+  #serie {
+    position: absolute; left: 50%; top: calc(50% + 58px); transform: translateX(-50%);
+    font-family: var(--display); font-size: 15px; letter-spacing: .16em;
+    color: var(--fackel); opacity: 0; transition: opacity .2s;
+    text-shadow: 0 2px 10px #000;
+  }
+  #serie.an { opacity: 1; }
+
+  #spike-balken {
+    position: absolute; left: 50%; bottom: 20%; transform: translateX(-50%);
+    width: min(360px, 84%); text-align: center;
+  }
+  #spike-balken[hidden] { display: none !important; }
+  #spike-text {
+    font-family: var(--body); font-size: 13px; font-weight: 600;
+    letter-spacing: .1em; color: var(--pergament); text-shadow: 0 2px 8px #000;
+    margin-bottom: 8px;
+  }
+  .spike-leiste { height: 7px; background: rgba(255,255,255,.16); border-radius: 1px; overflow: hidden; }
+  .spike-leiste i {
+    display: block; width: 100%; height: 100%; background: var(--fackel);
+    transform-origin: left center; transform: scaleX(0);
+  }
+  .spike-leiste i.rot { background: var(--blut); }
+
+  #atomblitz {
+    position: fixed; inset: 0; pointer-events: none; opacity: 0;
+    background: #fffdf4;
+  }
+  #atomblitz.an { animation: grelle 1.6s ease-out forwards; }
+  @keyframes grelle {
+    0%   { opacity: 0; }
+    4%   { opacity: 1; }
+    30%  { opacity: .75; }
+    100% { opacity: 0; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    #atomblitz.an { animation: grelle 1.6s steps(2) forwards; }
+  }
+
+  #schaden-blende {
+    position: absolute; inset: 0; opacity: 0;
+    background: radial-gradient(ellipse at center, transparent 45%, rgba(217,84,78,.5) 100%);
+    transition: opacity .4s;
+  }
+
+  /* ---------- Anzeige im Duell ---------- */
+  #duell-hud { position: fixed; inset: 0; pointer-events: none; user-select: none; display: flex; }
+  #duell-hud[hidden] { display: none !important; }
+  .dhaelfte { position: relative; flex: 1; }
+  .dtrenner { width: 4px; background: #05070c; }
+
+  .dkreuz { position: absolute; left: 50%; top: 50%; width: 0; height: 0; }
+  .dkreuz i { position: absolute; background: #fff; box-shadow: 0 0 4px rgba(0,0,0,.9); }
+  .dkreuz i:nth-child(1) { width: 2px; height: 16px; left: -1px; top: -8px; }
+  .dkreuz i:nth-child(2) { width: 16px; height: 2px; left: -8px; top: -1px; }
+
+  .anleitung {
+    position: absolute; left: 50%; bottom: 74px; transform: translateX(-50%);
+    width: min(400px, 90%);
+    background: rgba(8,11,18,.9);
+    border: 1px solid var(--kante); border-left: 3px solid var(--rune);
+    border-radius: 3px;
+    padding: 12px 16px 13px;
+    box-shadow: 0 16px 44px rgba(0,0,0,.6);
+    transition: opacity .4s, border-color .25s, background .25s;
+  }
+  #tut0 { position: fixed; bottom: 96px; }
+  #tut2 { border-left-color: var(--fackel); }
+  .anleitung[hidden] { display: none !important; }
+  .anleitung.weg { opacity: 0; }
+  .anleitung.geschafft { border-left-color: #6ee7a8; background: rgba(12,26,20,.92); }
+  .anleitung.geschafft .anl-text { color: #6ee7a8; }
+  .anleitung.geschafft .anl-text::after { content: ' ✓'; }
+
+  .anl-kopf { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 9px; }
+  .anl-name {
+    font-family: var(--display); font-size: 10px; letter-spacing: .18em;
+    text-transform: uppercase; color: var(--gedaempft);
+  }
+  .anl-zaehler {
+    font-family: var(--mono); font-size: 11px; color: var(--gedaempft);
+    font-variant-numeric: tabular-nums;
+  }
+  .anl-zeile { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .anl-tasten { display: flex; gap: 4px; flex: none; }
+  .anl-text { font-size: 15px; color: var(--pergament); font-weight: 500; }
+
+  .dtafel {
+    position: absolute; left: 0; right: 0; bottom: 0;
+    display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+    padding: 10px 16px 12px;
+    background: linear-gradient(0deg, rgba(6,8,13,.82), transparent);
+    text-shadow: 0 2px 8px #000;
+  }
+  .dtafel.tot { opacity: .45; }
+  .dname {
+    font-family: var(--display); font-size: 12px; letter-spacing: .16em;
+    text-transform: uppercase; color: var(--gedaempft);
+  }
+  .dleiste { width: 110px; height: 8px; background: rgba(255,255,255,.14); overflow: hidden; border-radius: 1px; }
+  .dleiste i { display: block; width: 100%; height: 100%; background: var(--rune); transform-origin: left center; transition: transform .15s; }
+  #dt2 .dleiste i { background: var(--fackel); }
+  .dzahl, .dmuni, .drauch, .dpunkte {
+    font-family: var(--mono); font-variant-numeric: tabular-nums; font-weight: 600; color: var(--pergament);
+  }
+  .dzahl { font-size: 17px; }
+  .dmuni { font-size: 17px; }
+  .drauch { font-size: 14px; color: var(--rune); }
+  .drauch::before { content: 'Rauch '; font-family: var(--body); font-size: 10px; letter-spacing: .12em; color: var(--gedaempft); }
+  .datom { font-family: var(--mono); font-size: 12px; color: var(--blut); letter-spacing: .08em; }
+  .datom.kalt { color: var(--gedaempft); }
+  .dpunkte { font-size: 24px; margin-left: auto; color: var(--fackel); }
+  .dpunkte::after { content: ' / 7'; font-size: 12px; color: var(--gedaempft); }
+
+  /* ---------- Menü-Ebene ---------- */
+  #ebene {
+    position: fixed; inset: 0;
+    display: grid; place-items: center;
+    padding: 24px 16px;
+    padding-block: 24px;
+    background:
+      radial-gradient(ellipse 70% 60% at 50% 40%, rgba(141,111,224,.16), transparent 70%),
+      rgba(6,8,13,.86);
+    backdrop-filter: blur(3px);
+    overflow-y: auto;
+  }
+  #ebene.aus { display: none; }
+
+  .tafel {
+    width: min(720px, 100%);
+    background: linear-gradient(180deg, var(--stein) 0%, #12161f 100%);
+    border: 1px solid var(--kante);
+    border-radius: 3px;
+    box-shadow: 0 30px 80px rgba(0,0,0,.7), inset 0 1px 0 rgba(255,255,255,.05);
+    padding: 30px 32px 26px;
+  }
+  @media (max-width: 520px) { .tafel { padding: 22px 18px 20px; } }
+
+  .kopfzeile { display: flex; align-items: center; gap: 20px; flex-wrap: wrap; }
+  #emblem { width: 92px; height: 92px; flex: none; filter: drop-shadow(0 4px 14px rgba(240,166,75,.28)); }
+  .titelblock { display: flex; flex-direction: column; gap: 7px; min-width: 0; }
+  @media (max-width: 520px) { #emblem { width: 64px; height: 64px; } }
+  h1 {
+    font-family: var(--display); font-weight: 700;
+    font-size: clamp(28px, 6vw, 42px); letter-spacing: .06em;
+    margin: 0; color: var(--pergament); text-wrap: balance;
+  }
+  h1 em { font-style: normal; color: var(--fackel); }
+  .untertitel { font-size: 14px; color: var(--gedaempft); max-width: 62ch; margin: 10px 0 0; line-height: 1.55; }
+
+  .trennlinie { height: 1px; background: var(--kante); margin: 22px 0; border: 0; }
+
+  h2 {
+    font-family: var(--body); font-size: 10px; font-weight: 600;
+    letter-spacing: .2em; text-transform: uppercase; color: var(--gedaempft);
+    margin: 0 0 12px;
+  }
+
+  .modi { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+  @media (min-width: 720px) { .modi { grid-template-columns: repeat(3, 1fr); } }
+  @media (max-width: 560px) { .modi { grid-template-columns: 1fr; } }
+
+  .modus {
+    appearance: none; text-align: left; cursor: pointer;
+    background: var(--stein-alt); color: var(--pergament);
+    border: 1px solid var(--kante); border-radius: 2px;
+    padding: 14px 14px 13px;
+    font-family: var(--body); font-size: 13px; line-height: 1.45;
+    display: flex; flex-direction: column; gap: 5px;
+    transition: border-color .15s, background .15s, transform .1s;
+  }
+  .modus:hover { border-color: var(--fackel); background: #2a3145; }
+  .modus:active { transform: translateY(1px); }
+  .modus:focus-visible { outline: 2px solid var(--rune); outline-offset: 2px; }
+  .modus.gewaehlt { border-color: var(--fackel); box-shadow: inset 0 0 0 1px var(--fackel); }
+  .modus strong { font-family: var(--display); font-size: 15px; letter-spacing: .05em; font-weight: 700; }
+  .modus span { color: var(--gedaempft); }
+  .modus .rekord {
+    font-family: var(--mono); font-size: 11px; color: var(--rune);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .start {
+    margin-top: 18px; width: 100%;
+    appearance: none; cursor: pointer;
+    background: var(--fackel); color: #1a1204;
+    border: 0; border-radius: 2px;
+    padding: 14px 18px;
+    font-family: var(--display); font-weight: 700; font-size: 16px;
+    letter-spacing: .16em; text-transform: uppercase;
+    transition: filter .15s;
+  }
+  .start:hover { filter: brightness(1.12); }
+  .start:focus-visible { outline: 2px solid var(--rune); outline-offset: 3px; }
+
+  .tastenliste {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(148px, 1fr));
+    gap: 8px 18px; font-size: 13px; color: var(--gedaempft);
+  }
+  .tastenliste div { display: flex; gap: 9px; align-items: center; }
+  kbd {
+    font-family: var(--mono); font-size: 11px; font-weight: 600;
+    background: var(--stein-alt); border: 1px solid var(--kante);
+    border-bottom-width: 2px; border-radius: 3px;
+    padding: 2px 6px; color: var(--pergament); white-space: nowrap;
+  }
+
+  .regler { display: flex; align-items: center; gap: 12px; font-size: 13px; color: var(--gedaempft); }
+  .regler input[type=range] { flex: 1; accent-color: var(--fackel); min-width: 0; }
+  .regler output { font-family: var(--mono); color: var(--pergament); font-variant-numeric: tabular-nums; }
+
+  /* ---------- Lernkarte ---------- */
+  .lern-schalter {
+    appearance: none; cursor: pointer; background: transparent;
+    border: 1px solid var(--kante); border-radius: 2px;
+    color: var(--rune); font-family: var(--body); font-size: 12px; font-weight: 600;
+    letter-spacing: .12em; text-transform: uppercase; padding: 8px 12px;
+  }
+  .lern-schalter:hover { border-color: var(--rune); }
+  .lern-schalter:focus-visible { outline: 2px solid var(--rune); outline-offset: 2px; }
+
+  #lernkarte[hidden] { display: none !important; }
+  #lernkarte { margin-top: 16px; display: grid; gap: 1px; background: var(--kante); border: 1px solid var(--kante); }
+  #lernkarte dl { margin: 0; display: contents; }
+  #lernkarte .begriff {
+    background: #12161f; padding: 11px 14px;
+    display: grid; grid-template-columns: 172px 1fr; gap: 14px; align-items: baseline;
+  }
+  @media (max-width: 560px) { #lernkarte .begriff { grid-template-columns: 1fr; gap: 3px; } }
+  #lernkarte dt {
+    font-family: var(--mono); font-size: 12px; font-weight: 600; color: var(--rune);
+  }
+  #lernkarte dd { margin: 0; font-size: 13px; line-height: 1.5; color: var(--gedaempft); }
+  #lernkarte dd b { color: var(--pergament); font-weight: 600; }
+
+  /* ---------- Auswertung ---------- */
+  .auswertung { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 1px; background: var(--kante); border: 1px solid var(--kante); }
+  .kachel { background: #12161f; padding: 14px 14px 12px; display: flex; flex-direction: column; gap: 5px; }
+  .kachel .etikett { font-size: 9px; }
+  .kachel .zahl { font-family: var(--mono); font-size: 25px; font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1; }
+  .kachel.heraus .zahl { color: var(--fackel); }
+  .ausgang {
+    font-family: var(--display); font-size: 17px; letter-spacing: .05em;
+    margin-top: 14px; color: var(--pergament);
+  }
+  .ausgang.verloren { color: var(--blut); }
+  .neuer-rekord { color: var(--rune); font-family: var(--display); letter-spacing: .14em; font-size: 12px; margin-top: 12px; }
+
+  .hinweis-maus { font-size: 12px; color: var(--gedaempft); margin-top: 14px; line-height: 1.5; }
+  .warnung { color: var(--fackel); }
+</style>
+
+<canvas id="scene"></canvas>
+
+<div id="tiefe"></div>
+
+<div id="hud">
+  <div class="hud-ecke" id="hud-oben-links">
+    <div class="etikett">Punkte</div>
+    <div class="wert" id="punkte">0</div>
+  </div>
+
+  <div class="hud-ecke" id="hud-oben-mitte">
+    <div id="modus-name">Freies Üben</div>
+    <div class="wert" id="uhr">--</div>
+  </div>
+
+  <div class="hud-ecke" id="hud-unten-links">
+    <div id="leben">
+      <div class="leben-leiste"><i id="leben-balken"></i></div>
+      <span id="leben-zahl">100</span>
+    </div>
+    <div class="statzeile"><span>Treffer</span><b id="s-treffer">0</b></div>
+    <div class="statzeile"><span>Quote</span><b id="s-quote">–</b></div>
+    <div class="statzeile"><span>Kerntreffer</span><b id="s-kern">0</b></div>
+    <div class="statzeile"><span>Messertreffer</span><b id="s-messer">0</b></div>
+  </div>
+
+  <div class="hud-ecke" id="hud-unten-rechts">
+    <div id="nachlade-hinweis">Nachladen · R</div>
+    <div class="hudzeile"><span class="etikett">Rauch · Q</span><span id="rauch-zahl">3</span></div>
+    <div class="hudzeile"><span class="etikett">Atombombe · B</span><span id="atom-zahl">bereit</span></div>
+    <div id="munition"><span id="mag">30</span><span id="vorrat">/ 30</span></div>
+    <div class="etikett">Sturmgewehr · Rabenzahn</div>
+  </div>
+
+  <div id="kreuz">
+    <i class="punkt"></i><i class="oben"></i><i class="unten"></i><i class="links"></i><i class="rechts"></i>
+  </div>
+  <div id="treffermarke"><span></span><span></span><span></span><span></span></div>
+  <div id="serie"></div>
+  <div id="schaden-blende"></div>
+  <div id="atomblitz"></div>
+  <div id="spike-balken" hidden>
+    <div id="spike-text">Halte F, um die Bombe zu legen</div>
+    <div class="spike-leiste"><i id="spike-fuell"></i></div>
+  </div>
+  <div class="anleitung" id="tut0" hidden>
+    <div class="anl-kopf"><span class="anl-name">So geht das Spiel</span><span class="anl-zaehler"></span></div>
+    <div class="anl-zeile"><span class="anl-tasten"></span><span class="anl-text"></span></div>
+  </div>
+</div>
+
+<div id="duell-hud" hidden>
+  <div class="dhaelfte" id="dh1">
+    <div class="dkreuz"><i></i><i></i></div>
+    <div class="anleitung" id="tut1" hidden>
+      <div class="anl-kopf"><span class="anl-name">Spieler 1</span><span class="anl-zaehler"></span></div>
+      <div class="anl-zeile"><span class="anl-tasten"></span><span class="anl-text"></span></div>
+    </div>
+    <div class="dtafel" id="dt1">
+      <span class="dname">Spieler 1</span>
+      <div class="dleiste"><i id="dl1"></i></div>
+      <span class="dzahl" id="dlz1">100</span>
+      <span class="dmuni" id="dm1">30</span>
+      <span class="drauch" id="dr1">3</span>
+      <span class="datom" id="da1">Atom V</span>
+      <span class="dpunkte" id="dp1">0</span>
+    </div>
+  </div>
+  <div class="dtrenner"></div>
+  <div class="dhaelfte" id="dh2">
+    <div class="dkreuz"><i></i><i></i></div>
+    <div class="anleitung" id="tut2" hidden>
+      <div class="anl-kopf"><span class="anl-name">Spieler 2</span><span class="anl-zaehler"></span></div>
+      <div class="anl-zeile"><span class="anl-tasten"></span><span class="anl-text"></span></div>
+    </div>
+    <div class="dtafel" id="dt2">
+      <span class="dname">Spieler 2</span>
+      <div class="dleiste"><i id="dl2"></i></div>
+      <span class="dzahl" id="dlz2">100</span>
+      <span class="dmuni" id="dm2">30</span>
+      <span class="drauch" id="dr2">3</span>
+      <span class="datom" id="da2">Atom L</span>
+      <span class="dpunkte" id="dp2">0</span>
+    </div>
+  </div>
+</div>
+
+<div id="ebene">
+  <div class="tafel" id="tafel">
+    <div class="kopfzeile">
+      <img id="emblem" alt="" width="92" height="92">
+      <div class="titelblock">
+        <h1>Die <em>Runenhalle</em></h1>
+        <div class="etikett">Orden der Bogenwachen · Übungsstand I</div>
+      </div>
+    </div>
+    <p class="untertitel" id="untertitel">
+      Unter dem Tempel liegt eine Halle, in der die Bogenwachen üben. Auf den Sockeln schweben Runensteine.
+      Der glühende Kern oben auf jedem Stein ist klein und zählt doppelt.
+    </p>
+
+    <div id="auswertung-bereich" hidden>
+      <hr class="trennlinie">
+      <h2>Auswertung</h2>
+      <div class="auswertung" id="auswertung"></div>
+      <div class="ausgang" id="ausgang" hidden></div>
+      <div class="neuer-rekord" id="rekord-hinweis" hidden>Neuer Rekord</div>
+    </div>
+
+    <hr class="trennlinie">
+    <h2>Übung wählen</h2>
+    <div class="modi" id="modi"></div>
+
+    <hr class="trennlinie">
+    <h2>Karte</h2>
+    <div class="modi" id="karten"></div>
+
+    <button class="start" id="start-knopf">Halle betreten</button>
+    <p class="hinweis-maus" id="maus-hinweis">
+      Beim Start greift das Spiel nach deiner Maus. Mit <kbd>Esc</kbd> bekommst du sie jederzeit zurück.
+    </p>
+
+    <hr class="trennlinie">
+    <h2 id="steuerung-titel">Steuerung</h2>
+    <div class="tastenliste" id="duell-tasten" hidden>
+      <div><kbd>W</kbd><kbd>S</kbd> P1 vor/zurück</div>
+      <div><kbd>A</kbd><kbd>D</kbd> P1 drehen</div>
+      <div><kbd>Q</kbd><kbd>E</kbd> P1 seitwärts</div>
+      <div><kbd>R</kbd><kbd>F</kbd> P1 zielen hoch/runter</div>
+      <div><kbd>Leertaste</kbd> P1 schießen</div>
+      <div><kbd>G</kbd> P1 Rauch</div>
+      <div><kbd>C</kbd> P1 Messer</div>
+      <div><kbd>X</kbd> P1 nachladen</div>
+      <div><kbd>↑</kbd><kbd>↓</kbd> P2 vor/zurück</div>
+      <div><kbd>←</kbd><kbd>→</kbd> P2 drehen</div>
+      <div><kbd>,</kbd><kbd>.</kbd> P2 seitwärts</div>
+      <div><kbd>P</kbd><kbd>Ö</kbd> P2 zielen hoch/runter</div>
+      <div><kbd>Enter</kbd> P2 schießen</div>
+      <div><kbd>Ä</kbd> P2 Rauch</div>
+      <div><kbd>M</kbd> P2 Messer</div>
+      <div><kbd>V</kbd> P1 Atombombe</div>
+      <div><kbd>L</kbd> P2 Atombombe</div>
+      <div><kbd>N</kbd> P2 nachladen</div>
+    </div>
+    <div class="tastenliste" id="einzel-tasten">
+      <div><kbd>W A S D</kbd> Laufen</div>
+      <div><kbd>Maus</kbd> Umsehen</div>
+      <div><kbd>Linksklick</kbd> Schießen (halten)</div>
+      <div><kbd>Rechtsklick</kbd> Zielen</div>
+      <div><kbd>Leertaste</kbd> Springen</div>
+      <div><kbd>Shift</kbd> Sprinten</div>
+      <div><kbd>Strg</kbd> Ducken</div>
+      <div><kbd>R</kbd> Nachladen</div>
+      <div><kbd>E</kbd> Messer werfen</div>
+      <div><kbd>Q</kbd> Rauchbombe</div>
+      <div><kbd>B</kbd> Atombombe</div>
+      <div><kbd>F</kbd> Bombe legen (halten)</div>
+    </div>
+
+    <hr class="trennlinie">
+    <div class="regler">
+      <label for="sens">Mausempfindlichkeit</label>
+      <input type="range" id="sens" min="30" max="300" step="5" value="100">
+      <output id="sens-wert">1.00</output>
+    </div>
+
+    <hr class="trennlinie">
+    <button class="lern-schalter" id="lern-schalter" aria-expanded="false" aria-controls="lernkarte">
+      Lernkarte: Was steckt im Code?
+    </button>
+    <div id="lernkarte" hidden>
+      <dl>
+        <div class="begriff"><dt>Game Loop</dt><dd>Die Schleife, die <b>60 Mal pro Sekunde</b> läuft: rechnen, zeichnen, wieder von vorn. Alles im Spiel passiert in dieser Schleife.</dd></div>
+        <div class="begriff"><dt>Delta Time (dt)</dt><dd>Wie viele Sekunden seit dem letzten Bild vergangen sind. Man rechnet mit <b>Tempo × dt</b>, damit das Spiel auf schnellen und langsamen Rechnern <b>gleich schnell</b> läuft.</dd></div>
+        <div class="begriff"><dt>Vektor</dt><dd>Drei Zahlen für x, y, z. Ein Vektor beschreibt einen <b>Ort</b> in der Welt oder eine <b>Richtung</b>, in die etwas zeigt.</dd></div>
+        <div class="begriff"><dt>Raycast</dt><dd>Ein unsichtbarer Strahl vom Auge geradeaus. Wir fragen: Was trifft er zuerst? So funktioniert <b>jeder Schuss</b> in diesem Spiel – es fliegt gar kein Geschoss.</dd></div>
+        <div class="begriff"><dt>Trefferzone</dt><dd>Englisch <b>Hitbox</b>. Jedes Ziel hat zwei: den großen Stein und den kleinen Kern. Der Strahl merkt sich, welche er getroffen hat – daher zählt ein Kerntreffer doppelt.</dd></div>
+        <div class="begriff"><dt>Streuung</dt><dd>Englisch <b>Spread</b>. Der Schuss geht nicht exakt dorthin, wo du zielst, sondern leicht daneben. Beim Laufen ist die Streuung größer – deshalb geht das Fadenkreuz auf.</dd></div>
+        <div class="begriff"><dt>Sprühmuster</dt><dd>Englisch <b>Spray Pattern</b>. Beim Dauerfeuer zieht die Waffe nach oben und zur Seite – aber jedes Mal nach demselben Bauplan, der im Code als Liste steht. Wer das Muster kennt, zieht die Maus dagegen und trifft auch den zwanzigsten Schuss. Das ist keine Glückssache, das ist Übung.</dd></div>
+        <div class="begriff"><dt>Rückstoß</dt><dd>Englisch <b>Recoil</b>. Nach jedem Schuss ruckt die Kamera nach oben und sinkt dann zurück. Ohne Rückstoß fühlt sich eine Waffe nach nichts an.</dd></div>
+        <div class="begriff"><dt>Kollision</dt><dd>Die Prüfung, ob zwei Dinge sich überschneiden. Hier hält sie dich vor den <b>Wänden und Säulen</b> auf, damit du nicht hindurchläufst.</dd></div>
+        <div class="begriff"><dt>Schwerkraft</dt><dd>Beim Springen ziehen wir jedes Bild ein Stück von deiner Steiggeschwindigkeit ab. Daraus entsteht ganz von selbst ein <b>Sprungbogen</b>.</dd></div>
+        <div class="begriff"><dt>Rauch als Waffe</dt><dd>Rauch ist kein Effekt, sondern nimmt dem Gegner die <b>Sichtlinie</b>. Damit das funktioniert, ist jede Wolke im Code eine <b>Kugel</b> mit Mittelpunkt und Radius. Vor jeder Sichtprüfung rechnen wir aus, wie nah der Blickstrahl an diesem Mittelpunkt vorbeigeht – ist er näher als der Radius, läuft er durch die Wolke und der Wächter sieht nichts.</dd></div>
+        <div class="begriff"><dt>Zustandsautomat</dt><dd>Englisch <b>state machine</b>. Jeder Wächter ist immer in genau einem Zustand: Patrouille, Verfolgen, Zielen, Feuern, Deckung oder Nachladen. Dazu ein paar Regeln, wann er wohin wechselt. Das ist die ganze „KI" – aus sechs Zuständen entsteht Verhalten, das aussieht wie Nachdenken.</dd></div>
+        <div class="begriff"><dt>Sichtlinie</dt><dd>Englisch <b>line of sight</b>. Vor jeder Entscheidung schickt der Wächter einen Strahl von seinem Kopf zu deinem. Kommt der durch, sieht er dich. Trifft er vorher eine Wand, nicht. Deshalb kannst du dich wirklich verstecken.</dd></div>
+        <div class="begriff"><dt>Deckungsplätze</dt><dd>Im Code liegt eine Liste von Standplätzen neben den Blöcken. Sucht ein Wächter Deckung, prüft er für jeden Platz die Sichtlinie und geht zum nächstgelegenen, von dem aus du ihn <b>nicht</b> siehst.</dd></div>
+        <div class="begriff"><dt>Layers</dt><dd>Jedes Objekt liegt auf einer Ebene. Die Kamera und die Strahlen sehen nur Ebene 0. Schiebt man die Deckungsblöcke auf Ebene 1, sind sie weder sichtbar noch treffbar – so stehen sie nur im Wächter-Modus in der Halle.</dd></div>
+        <div class="begriff"><dt>Projektil</dt><dd>Das Messer ist das Gegenteil vom Raycast: ein <b>echtes Objekt</b>, das wirklich durch die Luft fliegt, dabei fällt und sich überschlägt. Deshalb musst du auf weite Ziele <b>über</b> das Ziel halten.</dd></div>
+        <div class="begriff"><dt>Flugbahn</dt><dd>Jedes Bild ziehen wir vom Messer ein Stück Höhe ab und schieben es ein Stück vorwärts. Aus diesen winzigen Schritten entsteht ganz von allein ein <b>Bogen</b>.</dd></div>
+        <div class="begriff"><dt>Fase</dt><dd>Die winzige Abschrägung an einer Kante. In echt gibt es keine perfekt scharfe Kante – jede hat einen kleinen Radius, und der fängt das Licht als <b>heller Streifen</b>. Deshalb sieht ein rundes Teil sofort nach Metall aus und ein scharfes nach Klotz. Jedes Teil der Waffe und der Wächter ist dafür kein Würfel mehr, sondern ein Rechteck mit runden Ecken, das in die Tiefe gezogen wurde.</dd></div>
+        <div class="begriff"><dt>Normal Map</dt><dd>Ein zweites Bild, das für jeden Punkt speichert, in welche Richtung die Oberfläche dort <b>geneigt</b> ist. Das Licht glaubt daran – deshalb haben die Fugen Tiefe, obwohl die Wand völlig flach ist.</dd></div>
+        <div class="begriff"><dt>Shadow Map</dt><dd>Der Computer schaut einmal <b>aus Sicht der Lampe</b> auf die Welt und merkt sich, wie weit es bis zum nächsten Gegenstand ist. Alles, was weiter weg liegt, steht im Schatten. Das kostet Rechenzeit, deshalb wirft hier nur <b>eine</b> Lampe Schatten.</dd></div>
+        <div class="begriff"><dt>Tone Mapping</dt><dd>Rechnet Helligkeiten so um, wie eine echte Kamera es täte. Ohne das wird alles Helle einfach nur weiß – so sah die Halle im ersten Versuch aus.</dd></div>
+        <div class="begriff"><dt>Objekt-Pool</dt><dd>Funken und Leuchtspuren werden <b>einmal gebaut und wiederverwendet</b> statt ständig neu erzeugt. Das hält das Spiel flüssig.</dd></div>
+      </dl>
+    </div>
+  </div>
+</div>
+
+<script src="three.min.js"></script>
+<script src="bilder.js"></script>
+<script src="spiel.js"></script>
+</body>
+</html>
