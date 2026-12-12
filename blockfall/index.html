@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Blockfall – WebXR für die Quest 3S</title>
+  <style>
+    html, body { margin: 0; height: 100%; background: #070b18; color: #e8ecff;
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; overflow: hidden; }
+    canvas { display: block; }
+    #overlay { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
+      background: radial-gradient(ellipse at center, rgba(20,30,70,.85), rgba(7,11,24,.95)); z-index: 10; }
+    #overlay.hidden { display: none; }
+    .card { max-width: 560px; padding: 32px; text-align: center; }
+    h1 { font-size: 56px; margin: 0 0 4px; letter-spacing: 2px;
+      background: linear-gradient(90deg, #ff5d8f, #ffc145, #2ec4b6, #5e8bff); -webkit-background-clip: text;
+      background-clip: text; color: transparent; }
+    p { line-height: 1.5; color: #b9c2e8; }
+    .buttons { display: flex; flex-direction: column; gap: 14px; margin: 28px 0; }
+    button { font: inherit; font-size: 22px; font-weight: 600; padding: 18px 24px; border-radius: 14px;
+      border: 0; cursor: pointer; color: #070b18; background: #ffc145; }
+    button.secondary { background: #2a3566; color: #e8ecff; }
+    button:disabled { opacity: .35; cursor: not-allowed; }
+    #hint { font-size: 15px; color: #ff9fb8; min-height: 1.5em; }
+    table { margin: 0 auto; border-collapse: collapse; font-size: 15px; color: #b9c2e8; text-align: left; }
+    td { padding: 3px 10px; }
+    td:first-child { color: #ffc145; font-weight: 600; white-space: nowrap; }
+    details { margin-top: 8px; }
+    summary { cursor: pointer; color: #8fa0e0; }
+  </style>
+</head>
+<body>
+  <div id="overlay">
+    <div class="card">
+      <h1>BLOCKFALL</h1>
+      <p>Fallende Blöcke stapeln, volle Reihen abräumen. Gebaut für die Meta Quest 3S.</p>
+      <div class="buttons">
+        <button id="btn-vr" disabled>In VR spielen</button>
+        <button id="btn-ar" disabled>Mixed Reality (im eigenen Zimmer)</button>
+        <button id="btn-flat" class="secondary">Am Bildschirm spielen</button>
+      </div>
+      <div id="hint"></div>
+      <details open>
+        <summary>Steuerung mit den Quest-Controllern</summary>
+        <table>
+          <tr><td>Stick links/rechts</td><td>Block verschieben</td></tr>
+          <tr><td>Stick nach unten</td><td>schneller fallen lassen</td></tr>
+          <tr><td>A / X</td><td>drehen (im Uhrzeigersinn)</td></tr>
+          <tr><td>B / Y</td><td>drehen (gegen den Uhrzeigersinn)</td></tr>
+          <tr><td>Trigger</td><td>sofort fallen lassen / Start</td></tr>
+          <tr><td>Grifftaste</td><td>Block zur Seite legen</td></tr>
+          <tr><td>Rechter Stick drücken</td><td>Spielfeld vor dich holen</td></tr>
+          <tr><td>Linker Stick drücken</td><td>Pause</td></tr>
+        </table>
+      </details>
+      <details>
+        <summary>Steuerung mit der Tastatur</summary>
+        <table>
+          <tr><td>← →</td><td>verschieben</td></tr>
+          <tr><td>↓</td><td>schneller fallen</td></tr>
+          <tr><td>↑ / X</td><td>drehen</td></tr>
+          <tr><td>Z</td><td>gegen den Uhrzeigersinn drehen</td></tr>
+          <tr><td>Leertaste</td><td>sofort fallen lassen</td></tr>
+          <tr><td>C</td><td>zur Seite legen</td></tr>
+          <tr><td>P / Esc</td><td>Pause</td></tr>
+          <tr><td>Enter</td><td>Start / Neustart</td></tr>
+        </table>
+      </details>
+    </div>
+  </div>
+  <script type="module" src="./game.js"></script>
+</body>
+</html>
